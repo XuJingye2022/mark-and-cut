@@ -15,12 +15,10 @@
 
 1. 装 Python 3.11 或更新版本，以及 ffmpeg。`ffmpeg`、`ffprobe`、`ffplay` 三个命令都要在 PATH 上。
 
-2. 建虚拟环境并装依赖。
+2. （可选）建虚拟环境。工具只用标准库，不需要装第三方包。
 
    ```
    python -m venv .venv
-   .venv\Scripts\activate
-   pip install -r requirements.txt
    ```
 
 3. 改 `settings.toml`。
@@ -76,11 +74,12 @@ python main.py --cut
 
 外部依赖：`ffmpeg`。
 
-Python 依赖：`keyboard`。
+Python：3.11 或更新版本，只用标准库。
 
 ## 注意
 
-- `keyboard` 在部分 Windows 环境需要管理员权限。没有权限时收不到按键。
+- 按键状态是查询出来的，不装全局钩子，不需要管理员权限。
+- `KEY` 支持 `f1`–`f24`、`a`–`z`、`0`–`9`、`numpad0`–`numpad9`、`space`、`enter`、`esc`、`tab`、`backspace`、方向键、`insert`、`delete`、`home`、`end`、`pageup`、`pagedown`。写错会在启动时报错。
 - `encoder.mode` 为 `auto` 时，按 nvenc、qsv、x264 的顺序挑第一个能用的编码器。
 - `FORMAT` 必须能写出合法文件名。含 `:`、`/` 这类字符的格式会在启动时被拒绝。
 - 解析不了的行不会被删掉。导出后它们原样留在 `screen_record_data.csv` 里。

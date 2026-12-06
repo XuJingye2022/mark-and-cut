@@ -3,22 +3,20 @@
 from __future__ import annotations
 
 import argparse
-import queue
 import sys
 import time
 import tkinter as tk
 from pathlib import Path
 
-import keyboard
-
 from . import export as export_flow
 from . import markers, recordings
 from .config import Config, ConfigError, load_config
 from .gesture import Gesture
+from .hotkey import Hotkey
 from .media import Media, MediaError
 from .prompt import Prompter
 
-POLL_SECONDS = 0.02
+POLL_SECONDS = 0.01
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -69,18 +67,15 @@ def export(config: Config) -> int:
     return result.failures()
 
 
-def record(config: Config) -> int:
-    """等待按键，把每一次按键记进标记文件。"""
+def record(config: Config, hotkey: Hotkey) -> int:
+    """轮询按键状态，把每一次按键记进标记文件。"""
     root = tk.Tk()
     root.withdraw()
     prompter = Prompter(root, config.prompt_sound, config.prompt_ms)
     gesture = Gesture(config.tap_threshold, config.hold_limit)
 
-    events: queue.Queue[tuple[str, float]] = queue.Queue()
-    keyboard.on_press_key(config.key, lambda _event: events.put(("press", time.time())))
-    keyboard.on_release_key(config.key, lambda _event: events.put(("release", time.time())))
-
     timer_id: str | None = None
+    was_down = False
 
     def emit(marker: markers.Marker | None) -> None:
         if marker is None:
@@ -94,17 +89,6 @@ def record(config: Config) -> int:
         timer_id = None
         emit(gesture.timeout(time.time()))
 
-    def handle(kind: str, moment: float) -> None:
-        nonlocal timer_id
-        if kind == "press":
-            if gesture.press(moment):
-                timer_id = root.after(int(config.hold_limit * 1000), on_timeout)
-            return
-        if timer_id is not None:
-            root.after_cancel(timer_id)
-            timer_id = None
-        emit(gesture.release(moment))
-
     print("已准备好记录")
     print("点按", config.key, "键开始截屏")
     print(f"长按 {config.key} 键开始记录过去{config.clip_seconds:g}秒")
@@ -112,18 +96,22 @@ def record(config: Config) -> int:
     try:
         while True:
             root.update()
-            while True:
-                try:
-                    kind, moment = events.get_nowait()
-                except queue.Empty:
-                    break
-                handle(kind, moment)
+            now = time.time()
+            down = hotkey.is_pressed
+            if down and not was_down:
+                if gesture.press(now):
+                    timer_id = root.after(int(config.hold_limit * 1000), on_timeout)
+            elif was_down and not down:
+                if timer_id is not None:
+                    root.after_cancel(timer_id)
+                    timer_id = None
+                emit(gesture.release(now))
+            was_down = down
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         print("记录按键进程终止")
         return 0
     finally:
-        keyboard.unhook_all()
         root.destroy()
 
 
@@ -147,4 +135,9 @@ def main(argv: list[str] | None = None) -> int:
         except MediaError as error:
             print(error, file=sys.stderr)
             return 2
-    return record(config)
+    try:
+        hotkey = Hotkey(config.key)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    return record(config, hotkey)
