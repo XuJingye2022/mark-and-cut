@@ -7,13 +7,13 @@ import queue
 import sys
 import time
 import tkinter as tk
-from datetime import datetime
 from pathlib import Path
 
 import keyboard
 
 from . import markers, recordings
 from .config import Config, ConfigError, load_config
+from .gesture import Gesture
 from .markers import Kind
 from .media import MediaError, cut_clip, extract_frame
 from .prompt import Prompter
@@ -83,46 +83,36 @@ def record(config: Config) -> int:
     root = tk.Tk()
     root.withdraw()
     prompter = Prompter(root, config.prompt_sound, config.prompt_ms)
+    gesture = Gesture(config.tap_threshold, config.hold_limit)
 
     events: queue.Queue[tuple[str, float]] = queue.Queue()
     keyboard.on_press_key(config.key, lambda _event: events.put(("press", time.time())))
     keyboard.on_release_key(config.key, lambda _event: events.put(("release", time.time())))
 
-    state: dict[str, object] = {"pressed_at": None, "emitted": False, "timer": None}
+    timer_id: str | None = None
 
-    def emit(kind: Kind, pressed_at: float) -> None:
-        if state["emitted"]:
+    def emit(marker: markers.Marker | None) -> None:
+        if marker is None:
             return
-        state["emitted"] = True
-        prompter.show(f"已{kind.label}")
-        marker = markers.Marker(datetime.fromtimestamp(pressed_at), kind)
+        prompter.show(f"已{marker.kind.label}")
         markers.append(config.marker_file, marker, config.naming)
         print("已记录", config.naming.format(marker.at), marker.kind.value)
 
-    def fire_hold() -> None:
-        pressed_at = state["pressed_at"]
-        if pressed_at is not None and not state["emitted"]:
-            emit(Kind.VID, float(pressed_at))
+    def on_timeout() -> None:
+        nonlocal timer_id
+        timer_id = None
+        emit(gesture.timeout(time.time()))
 
-    def handle(kind: str) -> None:
+    def handle(kind: str, moment: float) -> None:
+        nonlocal timer_id
         if kind == "press":
-            if state["pressed_at"] is not None:
-                return  # 忽略系统重复触发的按下事件
-            state["pressed_at"] = time.time()
-            state["emitted"] = False
-            state["timer"] = root.after(int(config.hold_limit * 1000), fire_hold)
+            if gesture.press(moment):
+                timer_id = root.after(int(config.hold_limit * 1000), on_timeout)
             return
-
-        pressed_at = state["pressed_at"]
-        if pressed_at is None:
-            return
-        timer = state["timer"]
-        if timer is not None:
-            root.after_cancel(timer)
-            state["timer"] = None
-        held = time.time() - float(pressed_at)
-        emit(Kind.PIC if held < config.tap_threshold else Kind.VID, float(pressed_at))
-        state["pressed_at"] = None
+        if timer_id is not None:
+            root.after_cancel(timer_id)
+            timer_id = None
+        emit(gesture.release(moment))
 
     print("已准备好记录")
     print("点按", config.key, "键开始截屏")
@@ -133,10 +123,10 @@ def record(config: Config) -> int:
             root.update()
             while True:
                 try:
-                    kind, _moment = events.get_nowait()
+                    kind, moment = events.get_nowait()
                 except queue.Empty:
                     break
-                handle(kind)
+                handle(kind, moment)
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         print("记录按键进程终止")
