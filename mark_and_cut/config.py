@@ -32,12 +32,12 @@ class Config:
     recordings: Path
     key: str
     naming: Naming
-    clip_seconds: float = 30.0
-    tap_threshold: float = 0.25
-    hold_limit: float = 0.5
-    encoder: str = "auto"
-    prompt_sound: Path | None = DEFAULT_SOUND
-    prompt_ms: int = 2000
+    clip_seconds: float
+    tap_threshold: float
+    hold_limit: float
+    encoder: str
+    prompt_sound: Path | None
+    prompt_ms: int
 
     @property
     def marker_file(self) -> Path:

@@ -39,7 +39,7 @@ def export(config: Config) -> int:
         print("没有待导出的标记")
         return 0
 
-    sources = recordings.scan(config.recordings, config.naming, on_warn=warn)
+    sources = recordings.scan(config.recordings, config.naming)
     existing = {entry.name for entry in config.album.iterdir()} if config.album.is_dir() else set()
 
     job_plan = export_flow.plan(
@@ -148,7 +148,3 @@ def main(argv: list[str] | None = None) -> int:
             print(error, file=sys.stderr)
             return 2
     return record(config)
-
-
-def warn(message: str) -> None:
-    print(f"[警告] {message}", file=sys.stderr)

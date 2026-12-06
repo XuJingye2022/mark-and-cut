@@ -11,7 +11,6 @@ from pathlib import Path
 from .media import MediaError, probe_duration
 from .naming import Naming
 
-Warn = Callable[[str], None]
 Probe = Callable[[Path], float]
 
 
@@ -31,16 +30,10 @@ class Recording:
         return self.start <= moment <= self.end
 
 
-def scan(
-    folder: Path,
-    naming: Naming,
-    probe: Probe = probe_duration,
-    on_warn: Warn | None = None,
-) -> list[Recording]:
+def scan(folder: Path, naming: Naming, probe: Probe = probe_duration) -> list[Recording]:
     """扫描目录里的 mp4。无法解析文件名或时长的文件会被跳过。"""
-    warn = on_warn or _default_warn
     if not folder.is_dir():
-        warn(f"录屏目录不存在：{folder}")
+        _warn(f"录屏目录不存在：{folder}")
         return []
 
     found: list[Recording] = []
@@ -49,12 +42,12 @@ def scan(
             continue
         start = naming.parse_stem(entry.stem)
         if start is None:
-            warn(f"文件名不是时间戳，已跳过：{entry.name}")
+            _warn(f"文件名不是时间戳，已跳过：{entry.name}")
             continue
         try:
             duration = probe(entry)
         except MediaError as error:
-            warn(str(error))
+            _warn(str(error))
             continue
         found.append(Recording(entry, start, duration))
 
@@ -70,5 +63,5 @@ def find(recordings: Iterable[Recording], moment: datetime) -> Recording | None:
     return None
 
 
-def _default_warn(message: str) -> None:
+def _warn(message: str) -> None:
     print(f"[警告] {message}", file=sys.stderr)
