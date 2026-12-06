@@ -82,3 +82,6 @@ Python 依赖：`keyboard`。
 
 - `keyboard` 在部分 Windows 环境需要管理员权限。没有权限时收不到按键。
 - `encoder.mode` 为 `auto` 时，按 nvenc、qsv、x264 的顺序挑第一个能用的编码器。
+- `FORMAT` 必须能写出合法文件名。含 `:`、`/` 这类字符的格式会在启动时被拒绝。
+- 解析不了的行不会被删掉。导出后它们原样留在 `screen_record_data.csv` 里。
+- 退出码：`0` 正常，`1` 有导出失败，`2` 无法启动（配置错误、缺少 ffmpeg、没有可用编码器）。
