@@ -15,7 +15,7 @@ from . import markers, recordings
 from .config import Config, ConfigError, load_config
 from .gesture import Gesture
 from .markers import Kind
-from .media import MediaError, cut_clip, extract_frame
+from .media import Media, MediaError
 from .prompt import Prompter
 
 POLL_SECONDS = 0.02
@@ -31,6 +31,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def export(config: Config) -> int:
     """导出所有待处理的标记。返回失败个数。"""
+    media = Media(config.encoder)
+    media.prepare()
+
     todo = markers.read(config.marker_file, config.naming, on_warn=warn)
     if not todo:
         print("没有待导出的标记")
@@ -59,10 +62,10 @@ def export(config: Config) -> int:
         try:
             print(f"导出 {name} <- {source.path.name} 第 {offset:.3f}s")
             if marker.kind is Kind.PIC:
-                extract_frame(source.path, offset, target)
+                media.frame_at(source.path, offset, target)
             else:
                 begin = max(offset - config.clip_seconds, 0.0)
-                cut_clip(source.path, begin, offset, target, config.encoder)
+                media.clip(source.path, begin, offset, target)
         except MediaError as error:
             print("导出失败：", name, error, file=sys.stderr)
             target.unlink(missing_ok=True)
@@ -151,7 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     config.album.mkdir(parents=True, exist_ok=True)
 
     if args.cut:
-        return 1 if export(config) else 0
+        try:
+            return 1 if export(config) else 0
+        except MediaError as error:
+            print(error, file=sys.stderr)
+            return 2
     return record(config)
 
 
