@@ -25,17 +25,35 @@
 
 3. 改 `settings.toml`。
 
-4. 开始记录。
+4. 双击 `scripts\record.bat` 开始记录。
 
-   ```
-   python main.py --record
-   ```
+5. 双击 `scripts\export.bat` 导出。
 
-5. 录完导出。
+## 启动方式
 
-   ```
-   python main.py --cut
-   ```
+三种入口，选一种。
+
+- 双击 `scripts\record.bat`：窗口开着就一直在监听。关闭窗口或按 Ctrl+C 停止。
+- 双击 `scripts\export.bat`：导完窗口停住，确认结果再关。
+- 桌面快捷方式：执行一次下面的命令。
+
+  ```
+  powershell -ExecutionPolicy Bypass -File scripts\install-shortcuts.ps1
+  ```
+
+  加 `-Export` 生成导出快捷方式。加 `-Where Startup` 放到开机自启目录。
+
+命令行写法仍然可用，调试时更方便：
+
+```
+python main.py --record
+python main.py --cut
+```
+
+两点注意：
+
+- 只开一个记录窗口。开两个会重复打点。
+- 目标程序以管理员身份运行时，键盘钩子收不到按键。右键快捷方式，选「属性」→「高级」→ 勾选「以管理员身份运行」。
 
 ## 参数说明
 
