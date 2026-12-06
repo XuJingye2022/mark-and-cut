@@ -5,3 +5,9 @@
 # Python 字节码缓存
 __pycache__/
 *.pyc
+
+# 本地虚拟环境
+/.venv/
+
+# 本地 issue tracker
+/.scratch/
