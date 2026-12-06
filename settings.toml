@@ -2,3 +2,21 @@ GAME_ALBUM                  = "F:/Pictures/GameAlbum"
 GAME_RECORDING_FOLDER       = "F:/Videos/游戏视频"
 KEY                         = "f9"
 FORMAT                      = "%Y-%m-%d-%H-%M-%S"
+
+# 长按保留的秒数
+[clip]
+seconds = 30.0
+
+# 短按与长按的分界，以及长按的判定上限
+[hold]
+tap_threshold = 0.25
+limit = 0.5
+
+# auto 按 nvenc、qsv、x264 的顺序挑第一个能用的
+[encoder]
+mode = "auto"
+
+# 提示框停留时长与提示音；sound 留空则不播
+[prompt]
+duration_ms = 2000
+sound = "sound/5c88.mp3"

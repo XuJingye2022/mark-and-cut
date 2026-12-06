@@ -61,7 +61,7 @@ def export(config: Config) -> int:
                 extract_frame(source.path, offset, target)
             else:
                 begin = max(offset - config.clip_seconds, 0.0)
-                cut_clip(source.path, begin, offset, target)
+                cut_clip(source.path, begin, offset, target, config.encoder)
         except MediaError as error:
             print("导出失败：", name, error, file=sys.stderr)
             target.unlink(missing_ok=True)

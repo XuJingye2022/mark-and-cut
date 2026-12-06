@@ -16,6 +16,7 @@ DEFAULT_SETTINGS_PATH = BASE_DIR / "settings.toml"
 DEFAULT_SOUND = BASE_DIR / "sound" / "5c88.mp3"
 
 REQUIRED_KEYS = ("GAME_ALBUM", "GAME_RECORDING_FOLDER", "KEY", "FORMAT")
+ENCODER_MODES = ("auto", "nvenc", "qsv", "x264")
 
 
 class ConfigError(RuntimeError):
@@ -33,6 +34,7 @@ class Config:
     clip_seconds: float = 30.0
     tap_threshold: float = 0.25
     hold_limit: float = 0.5
+    encoder: str = "auto"
     prompt_sound: Path | None = DEFAULT_SOUND
     prompt_ms: int = 2000
 
@@ -53,7 +55,6 @@ def load_config(path: Path | None = None) -> Config:
     base = settings_path.parent
     key = str(raw["KEY"]).strip()
     fmt = str(raw["FORMAT"]).strip()
-
     if not key:
         raise ConfigError("KEY 不能为空")
     try:
@@ -61,11 +62,42 @@ def load_config(path: Path | None = None) -> Config:
     except (ValueError, TypeError) as error:
         raise ConfigError(f"FORMAT 不是合法的时间格式：{fmt}") from error
 
+    clip = _section(raw, "clip")
+    hold = _section(raw, "hold")
+    encoder = _section(raw, "encoder")
+    prompt = _section(raw, "prompt")
+
+    clip_seconds = _number(clip, "seconds", 30.0, "clip")
+    tap_threshold = _number(hold, "tap_threshold", 0.25, "hold")
+    hold_limit = _number(hold, "limit", 0.5, "hold")
+    prompt_ms = int(_number(prompt, "duration_ms", 2000, "prompt"))
+    mode = str(encoder.get("mode", "auto")).strip().lower()
+
+    if clip_seconds <= 0:
+        raise ConfigError("clip.seconds 必须大于 0")
+    if hold_limit <= 0:
+        raise ConfigError("hold.limit 必须大于 0")
+    if not 0 < tap_threshold <= hold_limit:
+        raise ConfigError("hold.tap_threshold 必须大于 0 且不大于 hold.limit")
+    if prompt_ms <= 0:
+        raise ConfigError("prompt.duration_ms 必须大于 0")
+    if mode not in ENCODER_MODES:
+        raise ConfigError(f"encoder.mode 只能是 {'、'.join(ENCODER_MODES)}，现在是 {mode!r}")
+
+    sound = str(prompt.get("sound", DEFAULT_SOUND)).strip()
+    prompt_sound = _resolve(sound, base) if sound else None
+
     return Config(
         album=_resolve(str(raw["GAME_ALBUM"]), base),
         recordings=_resolve(str(raw["GAME_RECORDING_FOLDER"]), base),
         key=key,
         fmt=fmt,
+        clip_seconds=clip_seconds,
+        tap_threshold=tap_threshold,
+        hold_limit=hold_limit,
+        encoder=mode,
+        prompt_sound=prompt_sound,
+        prompt_ms=prompt_ms,
     )
 
 
@@ -76,6 +108,21 @@ def _read_toml(path: Path) -> dict:
         with path.open("rb") as file:
             return tomllib.load(file)
     return toml.load(path)
+
+
+def _section(raw: dict, name: str) -> dict:
+    value = raw.get(name, {})
+    if not isinstance(value, dict):
+        raise ConfigError(f"[{name}] 必须是一个表")
+    return value
+
+
+def _number(section: dict, key: str, default: float, label: str) -> float:
+    value = section.get(key, default)
+    try:
+        return float(value)
+    except (TypeError, ValueError) as error:
+        raise ConfigError(f"[{label}] {key} 不是数字：{value!r}") from error
 
 
 def _resolve(value: str, base: Path) -> Path:
