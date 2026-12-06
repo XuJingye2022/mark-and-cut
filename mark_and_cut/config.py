@@ -104,10 +104,14 @@ def load_config(path: Path | None = None) -> Config:
 def _read_toml(path: Path) -> dict:
     if not path.is_file():
         raise ConfigError(f"找不到配置文件：{path}")
-    if "tomllib" in globals():
-        with path.open("rb") as file:
-            return tomllib.load(file)
-    return toml.load(path)
+    # utf-8-sig 去掉记事本写入的 BOM
+    text = path.read_text(encoding="utf-8-sig")
+    try:
+        if "tomllib" in globals():
+            return tomllib.loads(text)
+        return toml.loads(text)
+    except Exception as error:  # TOMLDecodeError 的基类在不同实现里不一致
+        raise ConfigError(f"配置文件解析失败：{path}：{error}") from error
 
 
 def _section(raw: dict, name: str) -> dict:

@@ -101,3 +101,20 @@ def test_unknown_encoder_raises(tmp_path):
 def test_non_numeric_clip_seconds_raises(tmp_path):
     with pytest.raises(ConfigError):
         load_config(write_settings(tmp_path, '\n[clip]\nseconds = "long"\n'))
+
+
+def test_file_with_bom_is_accepted(tmp_path):
+    path = write_settings(tmp_path)
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    config = load_config(path)
+
+    assert config.key == "f9"
+
+
+def test_broken_toml_raises_config_error(tmp_path):
+    path = tmp_path / "settings.toml"
+    path.write_text("GAME_ALBUM = \n", encoding="utf-8")
+
+    with pytest.raises(ConfigError):
+        load_config(path)
