@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import csv
-import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
 from .naming import Naming
-
-Warn = Callable[[str], None]
 
 
 class Kind(Enum):
@@ -42,31 +39,35 @@ class Marker:
         return naming.format(self.at) + self.kind.extension
 
 
-def read(path: Path, naming: Naming, on_warn: Warn | None = None) -> list[Marker]:
-    """读取标记。文件不存在时返回空列表，坏行跳过。"""
-    if not path.is_file():
-        return []
+@dataclass(frozen=True)
+class MarkerFile:
+    """一个标记文件的内容。解析不了的行原样留在 malformed 里。"""
 
-    warn = on_warn or _default_warn
+    markers: tuple[Marker, ...]
+    malformed: tuple[str, ...]
+
+    def __bool__(self) -> bool:
+        return bool(self.markers)
+
+
+def read(path: Path, naming: Naming) -> MarkerFile:
+    """读取标记。文件不存在时返回空结果。"""
+    if not path.is_file():
+        return MarkerFile((), ())
+
     markers: list[Marker] = []
+    malformed: list[str] = []
     with path.open(newline="", encoding="utf-8") as file:
-        for line_no, row in enumerate(csv.reader(file), start=1):
-            if not row:
+        for raw in file:
+            line = raw.rstrip("\r\n")
+            if not line.strip():
                 continue
-            if len(row) != 2:
-                warn(f"{path} 第 {line_no} 行不是两列，已跳过")
+            marker = _parse_row(next(csv.reader([line])), naming)
+            if marker is None:
+                malformed.append(line)
                 continue
-            at = naming.parse_stem(row[0].strip())
-            if at is None:
-                warn(f"{path} 第 {line_no} 行的时间无法解析，已跳过")
-                continue
-            try:
-                kind = Kind(row[1].strip())
-            except ValueError:
-                warn(f"{path} 第 {line_no} 行的类型 {row[1].strip()!r} 不认识，已跳过")
-                continue
-            markers.append(Marker(at, kind))
-    return markers
+            markers.append(marker)
+    return MarkerFile(tuple(markers), tuple(malformed))
 
 
 def append(path: Path, marker: Marker, naming: Naming) -> None:
@@ -75,17 +76,31 @@ def append(path: Path, marker: Marker, naming: Naming) -> None:
         csv.writer(file).writerow(_row(marker, naming))
 
 
-def write(path: Path, markers: Iterable[Marker], naming: Naming) -> None:
-    """用给定标记覆盖写入文件。"""
+def write(path: Path, markers: Iterable[Marker], naming: Naming, extra: Iterable[str] = ()) -> None:
+    """用给定标记覆盖写入文件，再把 `extra` 逐行原样追加。
+
+    `extra` 是读进来时解析不了的行。它们不参与导出，但不能丢。
+    """
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         for marker in markers:
             writer.writerow(_row(marker, naming))
+        for line in extra:
+            file.write(line + "\n")
+
+
+def _parse_row(row: list[str], naming: Naming) -> Marker | None:
+    if len(row) != 2:
+        return None
+    at = naming.parse_stem(row[0].strip())
+    if at is None:
+        return None
+    try:
+        kind = Kind(row[1].strip())
+    except ValueError:
+        return None
+    return Marker(at, kind)
 
 
 def _row(marker: Marker, naming: Naming) -> list[str]:
     return [naming.format(marker.at), marker.kind.value]
-
-
-def _default_warn(message: str) -> None:
-    print(f"[警告] {message}", file=sys.stderr)

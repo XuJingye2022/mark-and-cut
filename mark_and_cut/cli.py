@@ -11,10 +11,10 @@ from pathlib import Path
 
 import keyboard
 
+from . import export as export_flow
 from . import markers, recordings
 from .config import Config, ConfigError, load_config
 from .gesture import Gesture
-from .markers import Kind
 from .media import Media, MediaError
 from .prompt import Prompter
 
@@ -34,7 +34,7 @@ def export(config: Config) -> int:
     media = Media(config.encoder)
     media.prepare()
 
-    todo = markers.read(config.marker_file, config.naming, on_warn=warn)
+    todo = markers.read(config.marker_file, config.naming)
     if not todo:
         print("没有待导出的标记")
         return 0
@@ -42,43 +42,31 @@ def export(config: Config) -> int:
     sources = recordings.scan(config.recordings, config.naming, on_warn=warn)
     existing = {entry.name for entry in config.album.iterdir()} if config.album.is_dir() else set()
 
-    remaining: list[markers.Marker] = []
-    exported = failures = 0
-    for marker in todo:
-        name = marker.file_name(config.naming)
-        target = config.album / name
+    job_plan = export_flow.plan(
+        todo.markers,
+        todo.malformed,
+        sources,
+        config.naming,
+        existing,
+        config.album,
+        config.clip_seconds,
+    )
+    result = export_flow.run(job_plan, media)
+    kept = export_flow.leftovers(job_plan, result)
+    markers.write(config.marker_file, kept, config.naming, extra=job_plan.malformed)
 
-        if name in existing:
-            print("文件夹中已经存在：", name)
-            continue
-
-        source = recordings.find(sources, marker.at)
-        if source is None:
-            print("没有找到可剪辑的视频：", name)
-            remaining.append(marker)
-            continue
-
-        offset = (marker.at - source.start).total_seconds()
-        try:
-            print(f"导出 {name} <- {source.path.name} 第 {offset:.3f}s")
-            if marker.kind is Kind.PIC:
-                media.frame_at(source.path, offset, target)
-            else:
-                begin = max(offset - config.clip_seconds, 0.0)
-                media.clip(source.path, begin, offset, target)
-        except MediaError as error:
-            print("导出失败：", name, error, file=sys.stderr)
-            target.unlink(missing_ok=True)
-            remaining.append(marker)
-            failures += 1
-            continue
-
-        existing.add(name)
-        exported += 1
-
-    markers.write(config.marker_file, remaining, config.naming)
-    print(f"导出 {exported} 个，失败 {failures} 个，保留 {len(remaining)} 条标记")
-    return failures
+    for marker in job_plan.already_done:
+        print("文件夹中已经存在：", marker.file_name(config.naming))
+    for marker in job_plan.unmatched:
+        print("没有找到可剪辑的视频：", marker.file_name(config.naming))
+    for job, reason in result.failed:
+        print("导出失败：", job.target.name, reason, file=sys.stderr)
+    for name in result.done:
+        print("已导出：", name)
+    if job_plan.malformed:
+        print(f"保留了 {len(job_plan.malformed)} 行无法解析的标记")
+    print(f"导出 {len(result.done)} 个，失败 {result.failures()} 个，保留 {len(kept)} 条标记")
+    return result.failures()
 
 
 def record(config: Config) -> int:
