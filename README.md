@@ -1,28 +1,75 @@
-# Mark and Cut OBS Video
-## 功能
+# Mark and Cut
 
-在录屏时，按下 `F9` 键，记录当前时间：
-* 短按截图
-* 长按录屏
+录制时按热键打点，之后把每个点导出成截图或一段视频。
 
-工具不读录屏软件的内部数据，只按文件名解析视频的开始时间。文件名格式由 `settings.toml` 的 `FORMAT` 指定，默认是 `%Y-%m-%d-%H-%M-%S`。有了开始时间，就能算出按键时刻在视频中的位置。然后去录屏文件中做相应处理：
-* 短按触发的，只会截取整秒数的那一帧；
-* 长按触发的，会保留前面30s
+## 工作方式
+
+工具不读录屏软件的数据，只按文件名解析视频的开始时间。文件名格式由 `settings.toml` 的 `FORMAT` 指定。有了开始时间，就能算出按键时刻在视频中的位置。
+
+- 短按：截取那一帧，存成 `.png`。
+- 长按：保留按键之前的 30 秒，存成 `.mp4`。
+
+标记存在素材库的 `screen_record_data.csv` 里。导出成功的标记会被删除。导出失败的标记会保留，下次重试。
+
+## 快速开始
+
+1. 装 Python 3.11 或更新版本，以及 ffmpeg。`ffmpeg`、`ffprobe`、`ffplay` 三个命令都要在 PATH 上。
+
+2. 建虚拟环境并装依赖。
+
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+
+3. 改 `settings.toml`。
+
+4. 开始记录。
+
+   ```
+   python main.py --record
+   ```
+
+5. 录完导出。
+
+   ```
+   python main.py --cut
+   ```
 
 ## 参数说明
-`GAME_ALBUM`: 类似switch相册，是大量玩游戏、积累素材的视频主播的素材库
 
-`GAME_RECORDING_FOLDER`: 录屏文件夹
+| 键 | 含义 |
+|---|---|
+| `GAME_ALBUM` | 素材库目录，截图和片段存这里 |
+| `GAME_RECORDING_FOLDER` | 录屏目录 |
+| `KEY` | 触发键，例如 `f9` |
+| `FORMAT` | 视频文件名的时间格式，默认 `%Y-%m-%d-%H-%M-%S` |
+| `[clip] seconds` | 长按保留的秒数，默认 30 |
+| `[hold] tap_threshold` | 小于它算短按，默认 0.25 秒 |
+| `[hold] limit` | 按住多久确定是长按，默认 0.5 秒 |
+| `[encoder] mode` | `auto`、`nvenc`、`qsv`、`x264`，默认 `auto` |
+| `[prompt] duration_ms` | 提示框停留时长，默认 2000 毫秒 |
+| `[prompt] sound` | 提示音路径，留空则不播 |
 
-`KEY`: 用来触发的按键，注意按键要不冲突
+相对路径以 `settings.toml` 所在目录为基准。
 
-## 依赖库
-`ffmpeg`: 处理视频，获取视频信息
+## 依赖
 
-`toml`: 读取配置文件
+外部依赖：`ffmpeg`。
 
-`multipledispatch`: 多重分发函数
+Python 依赖：`keyboard`。
 
-`keyboard`: 监听按键
+开发依赖：`pytest`。
 
-`pandas`: 存储监听数据
+## 测试
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+
+## 注意
+
+- `keyboard` 在部分 Windows 环境需要管理员权限。没有权限时收不到按键。
+- `encoder.mode` 为 `auto` 时，按 nvenc、qsv、x264 的顺序挑第一个能用的编码器。
