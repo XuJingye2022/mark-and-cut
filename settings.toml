@@ -1,5 +1,5 @@
-GAME_ALBUM                  = "F:/Pictures/GameAlbum"
-GAME_RECORDING_FOLDER       = "F:/Videos/游戏视频"
+GAME_ALBUM                  = "D:/Pictures/GameAlbum"
+GAME_RECORDING_FOLDER       = "H:/游戏录屏"
 KEY                         = "f9"
 FORMAT                      = "%Y-%m-%d-%H-%M-%S"
 
