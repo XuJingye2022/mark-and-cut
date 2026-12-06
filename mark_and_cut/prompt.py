@@ -35,7 +35,10 @@ class Prompter:
             return
         try:
             subprocess.Popen(
-                ["ffplay", "-loglevel", "quiet", "-nodisp", "-autoexit", str(self._sound)]
+                ["ffplay", "-loglevel", "quiet", "-nodisp", "-autoexit", str(self._sound)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
         except FileNotFoundError:
             pass
