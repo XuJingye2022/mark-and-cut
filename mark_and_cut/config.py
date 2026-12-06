@@ -127,4 +127,4 @@ def _number(section: dict, key: str, default: float, label: str) -> float:
 
 def _resolve(value: str, base: Path) -> Path:
     candidate = Path(value).expanduser()
-    return candidate if candidate.is_absolute() else (base / candidate).resolve()
+    return (candidate if candidate.is_absolute() else base / candidate).resolve()
