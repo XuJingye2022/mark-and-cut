@@ -13,6 +13,7 @@ try:
 except AttributeError as error:  # 非 Windows
     raise RuntimeError("按键查询只支持 Windows") from error
 
+# 可以写进 settings.toml 的 KEY
 _KEY_CODES: dict[str, int] = {
     **{f"f{number}": 0x6F + number for number in range(1, 25)},
     **{chr(code): code - 32 for code in range(ord("a"), ord("z") + 1)},
@@ -37,6 +38,62 @@ _KEY_CODES: dict[str, int] = {
     "pagedown": 0x22,
 }
 
+# 只用于显示，方便诊断时认出按了什么键
+_DISPLAY_NAMES: dict[int, str] = {
+    **{0x6F + number: f"F{number}" for number in range(1, 25)},
+    **{code: chr(code) for code in range(0x41, 0x5B)},
+    **{0x30 + digit: str(digit) for digit in range(10)},
+    **{0x60 + digit: f"小键盘{digit}" for digit in range(10)},
+    0x20: "空格",
+    0x0D: "回车",
+    0x1B: "Esc",
+    0x09: "Tab",
+    0x08: "退格",
+    0x26: "↑",
+    0x28: "↓",
+    0x25: "←",
+    0x27: "→",
+    0x2D: "Insert",
+    0x2E: "Delete",
+    0x24: "Home",
+    0x23: "End",
+    0x21: "PageUp",
+    0x22: "PageDown",
+    0x11: "Ctrl",
+    0x10: "Shift",
+    0x12: "Alt",
+    0x5B: "Win",
+    0x14: "CapsLock",
+    0x90: "NumLock",
+    0x91: "ScrollLock",
+    0x2C: "PrintScreen",
+    0x13: "Pause",
+    0x5D: "菜单键",
+    0xAD: "静音",
+    0xAE: "音量减",
+    0xAF: "音量加",
+    0xB0: "下一曲",
+    0xB1: "上一曲",
+    0xB2: "停止播放",
+    0xB3: "播放/暂停",
+    0xA6: "浏览器后退",
+    0xA7: "浏览器前进",
+    0xA8: "浏览器刷新",
+    0xAC: "浏览器主页",
+    0xAA: "浏览器搜索",
+}
+
+
+def key_name(vk: int) -> str:
+    """虚拟键码的名字。不认识的返回 VK_0x.. 形式。"""
+    return _DISPLAY_NAMES.get(vk, f"VK_0x{vk:02X}")
+
+
+def pressed_keys() -> set[int]:
+    """当前按下的所有虚拟键码。"""
+    state = _USER32.GetAsyncKeyState
+    return {vk for vk in range(0x01, 0x100) if state(vk) & 0x8000}
+
 
 class Hotkey:
     """配置里的一个按键。"""
@@ -48,5 +105,12 @@ class Hotkey:
         self._vk = _KEY_CODES[key]
 
     @property
+    def vk(self) -> int:
+        return self._vk
+
+    @property
     def is_pressed(self) -> bool:
         return bool(_USER32.GetAsyncKeyState(self._vk) & 0x8000)
+
+    def __str__(self) -> str:
+        return f"{key_name(self._vk)}（VK=0x{self._vk:02X}）"

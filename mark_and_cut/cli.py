@@ -12,7 +12,7 @@ from . import export as export_flow
 from . import markers, recordings
 from .config import Config, ConfigError, load_config
 from .gesture import Gesture
-from .hotkey import Hotkey
+from .hotkey import Hotkey, key_name, pressed_keys
 from .media import Media, MediaError
 from .prompt import Prompter
 
@@ -24,7 +24,40 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-r", "--record", action=argparse.BooleanOptionalAction, help="开始记录按键")
     parser.add_argument("-c", "--cut", action=argparse.BooleanOptionalAction, help="导出已记录的标记")
     parser.add_argument("-s", "--settings", type=Path, default=None, help="settings.toml 路径")
+    parser.add_argument("--learn", action="store_true", help="按键诊断：显示检测到的每个键")
+    parser.add_argument("--verbose", action="store_true", help="记录时打印按键事件与心跳")
     return parser
+
+
+def learn(settings_path: Path | None = None) -> int:
+    """诊断：把检测到的按键打印出来。"""
+    try:
+        config = load_config(settings_path)
+        resolved = str(Hotkey(config.key))
+    except (ConfigError, ValueError) as error:
+        print(f"（没读到可用配置：{error}）")
+    else:
+        print(f"当前 KEY = {config.key} -> {resolved}")
+
+    print("按任意键，看看能不能检测到。按 Ctrl+C 结束。")
+    was_down: set[int] = set()
+    next_hint = time.time() + 5
+
+    try:
+        while True:
+            now = time.time()
+            down = pressed_keys()
+            for vk in sorted(down - was_down):
+                print(f"检测到按键：{key_name(vk)}（VK=0x{vk:02X}）")
+                next_hint = now + 5
+            was_down = down
+            if now >= next_hint:
+                print("还没检测到任何按键。多按几个键试试。")
+                next_hint = now + 5
+            time.sleep(POLL_SECONDS)
+    except KeyboardInterrupt:
+        print("\n诊断结束")
+        return 0
 
 
 def export(config: Config) -> int:
@@ -67,7 +100,7 @@ def export(config: Config) -> int:
     return result.failures()
 
 
-def record(config: Config, hotkey: Hotkey) -> int:
+def record(config: Config, hotkey: Hotkey, verbose: bool = False) -> int:
     """轮询按键状态，把每一次按键记进标记文件。"""
     root = tk.Tk()
     root.withdraw()
@@ -92,6 +125,11 @@ def record(config: Config, hotkey: Hotkey) -> int:
     print("已准备好记录")
     print("点按", config.key, "键开始截屏")
     print(f"长按 {config.key} 键开始记录过去{config.clip_seconds:g}秒")
+    if verbose:
+        print(f"监听 {hotkey}")
+
+    started = time.time()
+    last_beat = started
 
     try:
         while True:
@@ -99,13 +137,20 @@ def record(config: Config, hotkey: Hotkey) -> int:
             now = time.time()
             down = hotkey.is_pressed
             if down and not was_down:
+                if verbose:
+                    print("[事件] 按下")
                 if gesture.press(now):
                     timer_id = root.after(int(config.hold_limit * 1000), on_timeout)
             elif was_down and not down:
+                if verbose:
+                    print("[事件] 释放")
                 if timer_id is not None:
                     root.after_cancel(timer_id)
                     timer_id = None
                 emit(gesture.release(now))
+            if verbose and now - last_beat >= 5:
+                print(f"[心跳] 已监听 {now - started:.0f} 秒")
+                last_beat = now
             was_down = down
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
@@ -117,6 +162,8 @@ def record(config: Config, hotkey: Hotkey) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.learn:
+        return learn(args.settings)
     if not args.cut and not args.record:
         build_parser().print_help()
         return 0
@@ -140,4 +187,4 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    return record(config, hotkey)
+    return record(config, hotkey, args.verbose)
