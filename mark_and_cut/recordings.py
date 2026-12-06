@@ -9,8 +9,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .media import MediaError, probe_duration
+from .naming import Naming
 
 Warn = Callable[[str], None]
+Probe = Callable[[Path], float]
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,12 @@ class Recording:
         return self.start <= moment <= self.end
 
 
-def scan(folder: Path, fmt: str, on_warn: Warn | None = None) -> list[Recording]:
+def scan(
+    folder: Path,
+    naming: Naming,
+    probe: Probe = probe_duration,
+    on_warn: Warn | None = None,
+) -> list[Recording]:
     """扫描目录里的 mp4。无法解析文件名或时长的文件会被跳过。"""
     warn = on_warn or _default_warn
     if not folder.is_dir():
@@ -40,13 +47,12 @@ def scan(folder: Path, fmt: str, on_warn: Warn | None = None) -> list[Recording]
     for entry in sorted(folder.iterdir()):
         if not entry.is_file() or entry.suffix.lower() != ".mp4":
             continue
-        try:
-            start = datetime.strptime(entry.stem, fmt)
-        except ValueError:
+        start = naming.parse_stem(entry.stem)
+        if start is None:
             warn(f"文件名不是时间戳，已跳过：{entry.name}")
             continue
         try:
-            duration = probe_duration(entry)
+            duration = probe(entry)
         except MediaError as error:
             warn(str(error))
             continue

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
+
+from .naming import Naming
 
 try:
     import tomllib
@@ -30,7 +31,7 @@ class Config:
     album: Path
     recordings: Path
     key: str
-    fmt: str
+    naming: Naming
     clip_seconds: float = 30.0
     tap_threshold: float = 0.25
     hold_limit: float = 0.5
@@ -46,21 +47,23 @@ class Config:
 def load_config(path: Path | None = None) -> Config:
     """读取配置文件。相对路径以配置文件所在目录为基准。"""
     settings_path = Path(path or DEFAULT_SETTINGS_PATH).resolve()
-    raw = _read_toml(settings_path)
+    return parse_config(_read_toml(settings_path), settings_path.parent, settings_path)
 
+
+def parse_config(raw: dict, base: Path, source: Path) -> Config:
+    """把已读入的配置表解析成 Config。不碰文件系统。"""
     missing = [key for key in REQUIRED_KEYS if key not in raw]
     if missing:
-        raise ConfigError(f"{settings_path} 缺少配置项：{', '.join(missing)}")
+        raise ConfigError(f"{source} 缺少配置项：{', '.join(missing)}")
 
-    base = settings_path.parent
     key = str(raw["KEY"]).strip()
-    fmt = str(raw["FORMAT"]).strip()
     if not key:
         raise ConfigError("KEY 不能为空")
+
     try:
-        datetime.now().strftime(fmt)
-    except (ValueError, TypeError) as error:
-        raise ConfigError(f"FORMAT 不是合法的时间格式：{fmt}") from error
+        naming = Naming.parse(raw["FORMAT"])
+    except ValueError as error:
+        raise ConfigError(str(error)) from error
 
     clip = _section(raw, "clip")
     hold = _section(raw, "hold")
@@ -85,18 +88,17 @@ def load_config(path: Path | None = None) -> Config:
         raise ConfigError(f"encoder.mode 只能是 {'、'.join(ENCODER_MODES)}，现在是 {mode!r}")
 
     sound = str(prompt.get("sound", DEFAULT_SOUND)).strip()
-    prompt_sound = _resolve(sound, base) if sound else None
 
     return Config(
         album=_resolve(str(raw["GAME_ALBUM"]), base),
         recordings=_resolve(str(raw["GAME_RECORDING_FOLDER"]), base),
         key=key,
-        fmt=fmt,
+        naming=naming,
         clip_seconds=clip_seconds,
         tap_threshold=tap_threshold,
         hold_limit=hold_limit,
         encoder=mode,
-        prompt_sound=prompt_sound,
+        prompt_sound=_resolve(sound, base) if sound else None,
         prompt_ms=prompt_ms,
     )
 
