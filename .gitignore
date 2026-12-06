@@ -9,9 +9,5 @@ __pycache__/
 # 本地虚拟环境
 /.venv/
 
-# pytest 的工作目录
-/.pytest_cache/
-/.pytest-tmp/
-
 # 本地 issue tracker
 /.scratch/

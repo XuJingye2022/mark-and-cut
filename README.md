@@ -60,15 +60,6 @@
 
 Python 依赖：`keyboard`。
 
-开发依赖：`pytest`。
-
-## 测试
-
-```
-pip install -r requirements-dev.txt
-pytest
-```
-
 ## 注意
 
 - `keyboard` 在部分 Windows 环境需要管理员权限。没有权限时收不到按键。
