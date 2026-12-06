@@ -1,0 +1,7 @@
+# 本地 agent 配置与文档，不纳入版本控制
+/AGENTS.md
+/docs/
+
+# Python 字节码缓存
+__pycache__/
+*.pyc
